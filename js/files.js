@@ -59,6 +59,43 @@ async function resumePendingScene() {
     (parsed.skipped.length ? "，跳过 " + parsed.skipped.length + " 条坏数据" : ""));
 }
 
+// 从首页点「新建」跳过来：先在工作区里建一份空存档再打开，落在编辑器里就是一份新文件
+// 不建的话编辑器会停在「未打开任何文件」的空白态，与首页按钮上写的「新建」对不上
+async function resumeNewScene() {
+  if (location.hash !== NEW_MARK) return;   // 不是从首页点新建来的，一切照常
+  // 标记用过就抹掉：不清的话刷新一次会再建一份，工作区里堆出一串空存档
+  history.replaceState(null, "", location.pathname + location.search);
+  const root = await getWorkspaceRoot();
+  const parsed = parseScene(JSON.parse(emptySceneText()));
+  // 工作区不可用（浏览器不支持）：只把空白画布摆出来，按未保存处理，保存时走另存为
+  if (root === null) {
+    applyScene(parsed);
+    showSceneView();
+    S.docDirty = false;
+    return;
+  }
+  try {
+    // 名字被占了就在后面加序号，与「另存为」同一套规矩，不覆盖已有的文件
+    let name = "未命名" + SAVE_EXT;
+    let seq = 1;
+    while (await sidebarEntryExists(root, name)) { name = "未命名-" + seq + SAVE_EXT; seq++; }
+    const handle = await root.getFileHandle(name, { create: true });
+    await writeEmptyScene(handle);   // 先写一份合法的空存档，双击打开时不会得到「不是本程序的存档」
+    if (adoptScene(handle, parsed)) {
+      openFilePath = name;
+      markCreated(name, "");
+      await reloadWorkspaceTree();
+      S.openFileNode = findNodeByPath(name);
+    }
+    console.log("[文件] 首页新建，已在工作区建好 " + name);
+  } catch (err) {
+    console.log("[文件] 首页新建写入工作区失败：", err);
+    applyScene(parsed);
+    showSceneView();
+    S.docDirty = false;
+  }
+}
+
 // 打开：选一个存档读进画面
 // 顺序是「先全部读完并校验通过，再动画面」：任何一步失败都原样返回，正在编的电路不会被毁掉
 async function onOpenFile() {

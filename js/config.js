@@ -12,7 +12,7 @@ const MOD_KEY = IS_MAC ? "⌘" : "Ctrl";
 
 const CONFIG = {
   touchMode: window.__MOBILE_PAGE__ === true || (window.__FORCE_DESKTOP__ !== true && window.matchMedia("(pointer: coarse)").matches), // boolean：移动版页面强制触屏；桌面版遇手指也切触屏布局，?desktop=1 可强制桌面布局
-  appVersion: "1.0.1.004",    // 应用版本号：唯一一处定义，首页副标题、离线缓存与发布包都以它为准；对外发布时更新
+  appVersion: "1.0.1.005",    // 应用版本号：唯一一处定义，首页副标题、离线缓存与发布包都以它为准；对外发布时更新
   gridUnit: 1,            // 网格基本单位：1 个世界单位 = 1 格，也是永远显示的最小格子
   gridLineRatio: 0.03,    // 网格线宽 = 格宽 × 这个比例 + gridLineBase，上限 1 CSS px
   gridLineBase: 0.22,     // 上式里的固定加数（CSS px）：线细到 0.25 px 上下就看不见了，靠它兜住，缩到多小也画得出来
@@ -302,6 +302,10 @@ const HANDOFF_KEY = "laser-gate:pending-scene";  // string：暂存键名
 // 首页跳往编辑器时缀在地址后面的标记：编辑器只在这个标记与暂存内容同时存在时才接着打开存档
 // 它同时是「这次启动来自首页」的唯一凭据，所以和暂存键一样只有这一处写死
 const HANDOFF_MARK = "#open";  // string：地址里的标记
+
+// 首页点「新建」时缀在地址后面的标记：编辑器据此先在工作区建一份空存档再打开
+// 与上面的打开标记互斥，各自只对应首页的一个入口
+const NEW_MARK = "#new";  // string：地址里的新建标记
 
 /* 配色：网格蓝色系，背景淡蓝 */
 const COLOR = {

@@ -89,7 +89,7 @@ function init() {
   // 存档接完再把上次的工作区句柄读回来并试着接着打开：两件事互不依赖，但都会重画竖栏，
   // 串起来跑读起来是「先接手上的文档、再接手边的文件夹」这样一条线，也不会出现列表被前后画两遍
   // 先读回绑定文件夹与基线清单，再读上次的文件句柄定选择器的起点；
-  // 接着打开首页送来的存档（它要写进工作区），最后把内部工作区铺进列表
+  // 接着打开首页送来的存档（它要写进工作区），或按首页的「新建」在工作区里建一份空存档，最后把内部工作区铺进列表
   // 触屏模式没有文件可接：直接把浏览器里的那份主存档铺回来，之后改动由自动保存接管
   // 桌面模式走文件链路：读回绑定文件夹与基线清单、接着打开首页送来的存档、再铺内部工作区
   if (CONFIG.touchMode) {
@@ -97,7 +97,7 @@ function init() {
     loadTouchScene();
     maybeShowTouchTutorial();   // 第一次在触屏设备上打开时，带着用户亲手走一遍基本手势
   } else {
-    loadWorkspaceState().then(loadPickerHandle).then(resumePendingScene).then(resumeWorkspace);
+    loadWorkspaceState().then(loadPickerHandle).then(resumePendingScene).then(resumeNewScene).then(resumeWorkspace);
   }
   requestAnimationFrame(frame);
   // 自带的 MiSans 排在样式表之后取：@font-face 就登记在那份样式表里，它没到之前点名取字只会立刻返回空

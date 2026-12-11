@@ -879,19 +879,19 @@ function onHomePointerCancel() {
 
 // 一个入口被点中之后做什么：两个动作项跳去编辑器，另两个就地在首页开窗
 function runEntry(key) {
-  if (key === "new") { goToEditor(false); return; }
+  if (key === "new") { goToEditor(NEW_MARK); return; }
   if (key === "open") { openFromHome(); return; }
   setHomePopup(key);
 }
 
-// 去编辑器：新建直接过去；从首页「打开」过来的，在地址后面缀一个标记
-// 编辑器靠这个标记加上暂存内容，才知道这一次要接着把那份存档铺开
+// 去编辑器：新建缀上新建标记，从首页「打开」过来的缀打开标记
+// 编辑器靠标记区分这一次启动要建一份新存档，还是要接着铺开刚选的那份存档
 // 先把加载屏点亮再跳：点击到新页面画出自己的加载屏之间，浏览器还停在旧画面上，
 // 那一段空着像卡住；两页的加载屏长得一模一样，把同一块接着亮着，点击那一刻就有加载屏，接过去看不出接缝
 // 隔两帧再跳，是为了让这一层真的被画出来——在同一帧里改完类名又跳走，那一帧往往来不及画
-function goToEditor(handoff) {
+function goToEditor(mark) {
   showLeavingOverlay();
-  const url = handoff ? EDITOR_URL + HANDOFF_MARK : EDITOR_URL;
+  const url = EDITOR_URL + mark;
   requestAnimationFrame(function () {
     requestAnimationFrame(function () {
       window.location.href = url;
@@ -903,7 +903,7 @@ function goToEditor(handoff) {
 // 读完只做两件事：把正文暂存进会话存储，把句柄记进句柄库；跳过去之后由编辑器校验并铺到画布上
 // 首页刻意不解析存档：解析要用的那一套属编辑器，拿过来只会把首页与编辑器的职责搅在一起，内容坏了由编辑器照常报出来
 async function openFromHome() {
-  if (!canUseLocalFile) { goToEditor(false); return; }   // 浏览器不支持直接读文件：当作新建进编辑器
+  if (!canUseLocalFile) { goToEditor(NEW_MARK); return; }   // 浏览器不支持直接读文件：当作新建进编辑器
   let handle;
   try {
     // 打开框不带类型过滤：传 types 可能把本程序后缀的文件过滤掉
@@ -930,7 +930,7 @@ async function openFromHome() {
     console.log("[首页] 存档太大，暂存不下：", err);
     return;   // 带不过去就不跳了，留在封面上，免得跳过去打开一份空白
   }
-  goToEditor(true);
+  goToEditor(HANDOFF_MARK);
 }
 
 // 绑事件：指针的四个动作都绑在窗口上，画布之外松开也能收到，不会漏掉一次「点中了」
