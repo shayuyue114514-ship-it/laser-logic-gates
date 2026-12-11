@@ -1,0 +1,1500 @@
+/* 自带字体 MiSans：只登记页面真正用到的那几档，字体文件在同目录的 fonts/ 里，逐档挂到同一个家族上，由 font-weight 选档
+   路径是相对本文件写的：字体就放在 style.css 旁边，所以只写 fonts/ 一层，不必回到上一层去
+   文件内部记的 usWeightClass 是 MiSans 自己的非常规刻度（Regular 记的是 330、Bold 记的是 630），
+   直接照抄会让 CSS 里的 400 / 700 对不上档位，所以一律改按通用的 web 刻度声明
+   font-display 取 swap：字体还没到时先用回退字体把字显示出来，不让整页文字空着等
+   形态说明：这里引用的是 woff2 子集字体，不是官方原始的 otf。
+   原始 otf 每档带约 2.9 万个字形、单个 6.3 MB，而本页文案去重后只有一千多字，
+   保留全字符集纯属白白拖慢加载；tools/build-fonts.py 会扫描源码取出用到的字符，
+   只留这些字形并压成 woff2，两档合计约 0.33 MB。
+   要点：改动页面文案后，重新运行一次 python3 tools/build-fonts.py，否则新字可能不在字体里
+   （真缺字也不会显示成方框，会回退到下面 font-family 里排的系统中文字体）
+   只保留 400 正文与各类次要文字、700 标题与各处强调两档，二者覆盖全站所有用字。
+   MiSans 版权归小米科技有限责任公司所有，按《MiSans 字体知识产权许可协议》免费使用，
+   这里只是在官方发布的字形基础上抽取子集，字形本身未作任何改动 */
+@font-face { font-family: "MiSans"; src: url("fonts/MiSans-Regular.woff2") format("woff2");    font-weight: 400; font-display: swap; }
+@font-face { font-family: "MiSans"; src: url("fonts/MiSans-Bold.woff2") format("woff2");       font-weight: 700; font-display: swap; }
+
+/* 页面白底、无滚动条：网格只出现在视口矩形内，视口外保持白底 */
+/* 整页统一用自带的 MiSans，字重由各处的 font-weight 选档；后面几项是字体尚未到位时的回退，
+   按系统上观感最接近 MiSans 的中文字体依次排，缺了自带的字体文件也不会变成衬线体 */
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #ffffff;
+  font-family: "MiSans", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+/* 进屋前那一屏（遮挡层 #bootScreen）的样式不在这里，内联在三份页面的 head 里 */
+/* 原因是先后次序：整站样式表是异步取回来的，而那一屏要在它之前就画出来，
+   所以它的样式必须跟着页面本体一起到手，不能等这份文件
+   它的外观也就只有那一个出处：要改去三份页面的 head 里改，三处逐字相同 */
+/* 工作区竖栏：贴在窗口最左侧的一条，左、上、下都内缩一个间隙，与上方面板、底栏同处一个框内
+   宽度、三边位置与配色都由脚本从 CONFIG / COLOR 注入，这里只管定位与层级
+   四条边都描边：只有右边一条时，竖栏的顶与底看不出到哪里为止
+   层级压在画布与元件层之上，但低于所有弹窗（弹窗从 4 起），弹窗打开时竖栏让在下面 */
+#sidebar {
+  position: fixed;
+  box-sizing: border-box;
+  z-index: 2;
+  border: 1px solid;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+  display: flex;              /* 纵向两段：顶部按钮条固定，列表占满剩下的高度 */
+  flex-direction: column;
+}
+/* 右侧工具栏：与左侧竖栏同一套定位与外观（同底色、同描边、同间隙），只是窄得多
+   宽度由脚本从配置注入；放的东西是纵向一列小功能图标，多了整栏自己滚动 */
+#rightBar {
+  position: fixed;
+  box-sizing: border-box;
+  z-index: 2;
+  border: 1px solid;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;      /* 这么窄的栏里，滚动条会占掉一半宽度，隐藏它，靠滚轮滚动 */
+}
+#rightBar::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+/* 功能图标列：纵向排、撑满栏内宽度，格子之间以及格子与栏壁之间都留一道缝
+   栏宽固定为 40：要让格子更大、缝更宽，只能把四周的内缩收到最小，格子因此做到 32 */
+#rightBarTools {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px 2px 2px;   /* 上方多留一点：第一格不要贴在栏顶边上，看起来才不像被切掉了一截 */
+}
+/* 工具栏里的一个方框：宽度撑满栏内，高度与宽度相等，圆角只给一点点
+   描边取 2px，与上方元件槽同一档；1px 在这么小的格子上显得发虚，加粗一档才立得住
+   填充与描边取自栏上挂的几个颜色变量，脚本按元件槽那一套配色注入，改动只需换变量 */
+.rb-tool {
+  box-sizing: border-box;
+  display: flex;             /* 图标在格子里居中 */
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1 / 1;   /* 正方形：栏有多宽，格子就有多高 */
+  border: 1px solid var(--rb-border);
+  border-radius: 6px;
+  background: var(--rb-fill);
+  cursor: pointer;
+  user-select: none;     /* 连点几下不该顺手选中的文字 */
+  -webkit-tap-highlight-color: transparent;  /* 触屏按下时浏览器会给一下默认高亮，与自绘的按下反馈重复 */
+  outline: none;         /* 点中之后不留下焦点框，格子里只有图标与描边，多余的一圈会显脏 */
+  /* 缩放按元件槽那一档走 0.16 秒；颜色单独放快 0.05 秒：选中与取消选中要一眼就看到，不拖尾 */
+  transition: transform 0.16s ease-out, background-color 0.05s ease-out, border-color 0.05s ease-out;
+}
+/* 工具栏的悬停名称：贴在所悬停格子的左侧，右边缘与格子左边缘留一道缝
+   配色与列表里的全名小窗同一套：淡蓝底、深蓝字，不描边，轻飘飘地浮在网格上 */
+#rightBarTip {
+  display: none;
+  position: fixed;
+  z-index: 5;               /* 与其它悬停小窗同一档：压在栏与各面板之上，仍在弹窗之下 */
+  padding: 4px 8px;
+  border: 1px solid #DDE5EC;
+  border-radius: 6px;
+  background: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(16, 24, 40, 0.10);
+  color: #1F2933;
+  font-size: 12px;
+  line-height: 17px;
+  white-space: nowrap;      /* 名称都很短，一律单行，不折行也不撑宽 */
+  pointer-events: none;     /* 指针从小窗上穿过去，不会因为它挡住而反复触发进出 */
+  user-select: none;
+}
+/* 屏幕中间的提示框：一句短话，写在一个浅蓝的小框里，停在网格视口正中
+   位置由脚本每次弹出时按视口中线算，这里只管外观：底色与描边跟简介浮层、弹窗同一套，
+   透明度走过渡，脚本到点摘掉 show 类就是淡出；它不接收指针，免得挡住底下刚要点的东西 */
+#centerToast {
+  display: none;
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 30;                /* 压在最上层：提示是全局的，TXT/MD 编辑器与空白层（3）不能把它盖住 */
+  box-sizing: border-box;
+  max-width: 60vw;
+  padding: 8px 18px;
+  border: 1px solid;
+  border-radius: 8px;
+  opacity: 0;
+  transform: translate(-50%, -50%);   /* 定位点取框的中心：脚本只需给出视口中线的坐标 */
+  transition: opacity 0.3s ease-out;  /* 淡出的曲线与时长相符，时长另由脚本按配置改写 */
+  pointer-events: none;               /* 提示只是说话，不拦任何点击 */
+  user-select: none;
+  width: max-content;                 /* 一行放得下就按内容宽，放不下时由下面的最大宽度逼它换行 */
+  max-width: calc(100vw - 32px);
+  white-space: normal;                /* 所有提示都换行显示，不用省略号截断 */
+  text-align: center;
+  line-height: 1.5;
+  overflow-wrap: anywhere;            /* 万一有很长的连续字符，也在框内折行而不是溢出 */
+}
+#centerToast.show {
+  opacity: 1;
+}
+/* 格子里的图标：尺寸定死，具体图形由脚本按 SVG 建出来
+   两个状态图标叠在同一格里，靠父格子的 paused 类决定露哪一个，位置因此永远对齐 */
+.rb-ico {
+  display: block;
+  width: 21px;
+  height: 21px;
+  pointer-events: none;      /* 点在图标上也等于点在格子上 */
+}
+.rb-ico-pause {
+  display: none;
+}
+.rb-state.paused .rb-ico-play {
+  display: none;
+}
+.rb-state.paused .rb-ico-pause {
+  display: block;
+}
+/* 悬停与按下：与元件槽取同一档（0.93 / 0.86），只缩放不变色，按下不闪 */
+.rb-tool:hover {
+  background: #F2F6FA;
+  border-color: #D7E0E9;
+}
+.rb-tool:active,
+.rb-tool.press {
+  background: #E8F1F8;
+}
+/* 选中：颜色变化沿用元件槽那一套（填充与描边一起提亮），缩放不变 */
+.rb-tool.on {
+  background: var(--rb-fill-on);
+  border-color: var(--rb-border-on);
+}
+/* 竖栏里的存档列表：整栏只放这一棵树，行高、缩进、图标一律定死，条目多了由它自己滚动 */
+#sidebarTree {
+  box-sizing: border-box;
+  flex: 1 1 auto;             /* 占满按钮条以下的全部高度 */
+  height: auto;
+  min-height: 0;              /* 允许它自己滚动，不被内容撑高 */
+  overflow-y: auto;
+  padding: 6px 0 8px;
+  font-size: 13px;
+  user-select: none;      /* 列表是拿来点开合的，顺手选中一行文字反而碍事 */
+}
+/* 空状态：还没有工作区时，照资源管理器那种排法自上而下摆一列内容，左右留出与列表同宽的边距 */
+#sidebarTree.is-empty {
+  padding: 10px 12px;
+}
+/* 空状态里的标题行：与有工作区时的根目录名同一档字重，但它不可点，所以不给手型光标与悬停底色 */
+.sb-empty-title {
+  display: flex;
+  align-items: center;
+  color: #1F2933;
+  font-weight: 700;
+}
+/* 空状态里的说明：比标题轻一档，行高放开一点，读起来是一句话而不是又一个标题 */
+.sb-empty-hint {
+  margin: 6px 0 10px;
+  color: #2C4A63;
+  line-height: 1.5;
+}
+/* 「选择文件夹」按钮：整条铺满竖栏，浅底深字，不描边 */
+/* 底色取 tipFill 那一档的浅蓝，与上方面板、弹窗是同一种浅底；字用深蓝，
+   白字压在浅蓝上读不清，实心深色底又和这一栏的调子不搭 */
+.sb-pick {
+  display: block;
+  width: 100%;
+  padding: 7px 0;
+  border: 1px solid #DDE5EC;
+  border-radius: 6px;
+  background: #FFFFFF;
+  color: #1F2933;
+  font-family: inherit;
+  font-size: 13px;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.16s ease-out;
+}
+.sb-pick:hover { background: #F2F6FA; }   /* 悬停只换底色 */
+.sb-pick:active { background: #E8F1F8; }  /* 按下压深一档 */
+/* 「打开文件」按钮：外观全部沿用上面那一条，只多出与它之间的间距 */
+/* 两者不是同一条流程的先后两步，而是并列的两件事，所以中间空出一行的距离，不贴着排 */
+.sb-open-file {
+  margin-top: 8px;
+}
+/* 「继续打开」按钮：外观同「选择文件夹」，只多出与它之间的间距
+   两者也是并列的两条路：一条是接着上次那个工作区，一条是另选一个，中间空出一行更分得开
+   它有工作区之后就没了，所以只在空状态里出现，不必管列表状态下的排法 */
+.sb-resume {
+  margin-bottom: 8px;
+}
+
+/* 列表里悬停时的小窗：写这一条的全名 */
+/* 用 fixed 定位在窗口坐标上：位置只跟指针走，不随列表滚动，也不会被列表那个滚动容器裁掉 */
+/* 配色取简介浮层那一套的浅蓝底与深蓝字，一眼看得出是同一族浮层；不描边，靠底色自己立住 */
+#sidebarTip {
+  display: none;
+  position: fixed;
+  z-index: 5;               /* 与简介浮层同一档：压在竖栏与各面板之上，仍在弹窗之下 */
+  max-width: 260px;
+  padding: 4px 8px;
+  border: 1px solid #DDE5EC;
+  border-radius: 6px;
+  background: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(16, 24, 40, 0.10);
+  color: #1F2933;
+  font-size: 12px;
+  line-height: 17px;
+  word-break: break-all;    /* 名字很长时按字符折行，不会拉出一条极宽的小窗 */
+  pointer-events: none;     /* 指针从小窗上穿过去：它不会变成悬停目标，也就不会把自己关掉 */
+  user-select: none;
+}
+
+/* ---------- 工作区右键菜单 ---------- */
+/* 贴在指针旁边的一块小白板，里面只有「新建文件夹」与「新建文件」两条
+   列表里每一行都是淡底，菜单要压在那上面还得看得清，所以这里取纯白底配一条淡蓝描边；
+   项目里其它浮层（悬停小窗、简介浮层）都靠底色自己立住、不描边，但那些是纯色浅底，
+   这一块是压在各行之上的实心白板，破例给一层很淡的投影把它从底下那些行上托起来 */
+/* 菜单里「新建文件」右侧引出的那一列文件类型，与菜单是同一块白板、同一套条目样式：
+   两块浮层并排出现，长两副样子会很显眼；它是一条单独的固定层，位置由 sidebar.js 按条目算 */
+#sidebarMenu,
+#sidebarSubmenu {
+  display: none;
+  position: fixed;
+  box-sizing: border-box;
+  z-index: 6;               /* 压在竖栏（2）、简介浮层（5）与各面板（4）之上 */
+  min-width: 132px;
+  padding: 4px;
+  border: 1px solid rgba(13, 71, 161, 0.18);
+  border-radius: 8px;
+  background: #FFFFFF;
+  box-shadow: 0 6px 18px rgba(13, 71, 161, 0.14);
+  user-select: none;
+}
+/* 一条菜单项：图标与文字横向排开，整条都是可点区域 */
+/* 用 button 而不是 div：键盘能 Tab 过来、回车空格能触发，读屏软件也念得出名字，这些都不必自己实现 */
+.sb-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px 6px 4px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: #123B54;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+/* 悬停与键盘聚焦给同一层浅蓝：鼠标与键盘两条路看到的反馈完全一致 */
+/* 描边一律去掉，聚焦改用底色表示，与菜单里没有边框的整体观感一致 */
+.sb-menu-item:hover,
+.sb-menu-item:focus-visible {
+  background: #D8F3FF;
+  color: #1F2933;
+  outline: none;
+}
+/* 按下压深一档：与竖栏里那两个按钮、弹窗里那几个按钮是同一套手感 */
+.sb-menu-item:active { background: #ADDCF5; }
+/* 藏起来的那一条不占位置、也不参与布局：右键落在文件行上时才把它放出来 */
+.sb-menu-item.is-off { display: none; }
+/* 「删除」这一条平时与另外两条一个样子，指针压上去才转成砖红
+   菜单整体保持安静，真要去点它的时候才提示这一下是破坏性的；点下去还有一次确认框兜着 */
+/* 选择器多带一个属性，权重比上面那条通用的悬停高，所以写在前面也能盖过它 */
+.sb-menu-item[data-kind="delete"]:hover,
+.sb-menu-item[data-kind="delete"]:focus-visible {
+  background: rgba(192, 57, 43, 0.10);
+  color: #C0392B;
+}
+.sb-menu-item[data-kind="delete"]:active { background: rgba(192, 57, 43, 0.18); }
+/* 菜单里的图标沿用列表那两个类，尺寸、间距与配色一并复用，菜单与列表不会各长一副样子 */
+.sb-menu-item .sb-icon { margin: 0 6px 0 4px; }
+/* 垃圾桶不设自己的颜色，跟着那一条的文字色走，悬停时与文字一起转成砖红 */
+
+/* ---------- 新建时就地那一行 ---------- */
+/* 外形照列表里的行来，只把名字那一段换成一个输入框，落点在哪一层一眼看得出 */
+.sb-new-row { cursor: default; }
+.sb-new-row:hover { background: rgba(255, 255, 255, 0.45); }   /* 与普通行同样的悬停底色，它仍是在这一层里 */
+.sb-new-input {
+  flex: 1;
+  min-width: 0;
+  height: 19px;
+  padding: 0 3px;
+  border: 1px solid #1565C0;
+  border-radius: 4px;
+  background: #FFFFFF;
+  color: #1F2933;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+/* 聚焦时外面再套一圈淡蓝：光标本来就在框里，这一圈只是把「正在这里定名字」说清楚 */
+.sb-new-input:focus { box-shadow: 0 0 0 2px rgba(21, 101, 192, 0.18); }
+/* 新建那一行里的出错提示：贴着输入框右侧的一行小字，只写最短的原因，详细原因在控制台 */
+/* 砖红是整站唯一的红，专表示「这个名字现在过不去」，不会和别处的蓝混起来 */
+.sb-new-hint {
+  flex: none;
+  margin-left: 5px;
+  color: #C0392B;
+  font-size: 11px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+.sb-new-row.is-error .sb-new-input { border-color: #C0392B; }
+.sb-new-row.is-error .sb-new-input:focus { box-shadow: 0 0 0 2px rgba(192, 57, 43, 0.16); }
+/* 就地输入行右侧的确定按钮：触屏键盘不一定发回车，得有一个能直接点的收尾 */
+.sb-new-ok {
+  flex: none;
+  box-sizing: border-box;
+  height: 19px;
+  margin-left: 5px;
+  padding: 0 6px;
+  border: 1px solid #1565C0;
+  border-radius: 4px;
+  background: #FFFFFF;
+  color: #1565C0;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.sb-new-ok:active { background: #EAF1F8; }
+/* 触屏与窄窗口：输入框字号到 16 才能挡住 iOS 聚焦时的自动放大，行高跟着放宽一点 */
+@media (pointer: coarse), (max-width: 900px) {
+  .sb-new-row { height: 32px; }
+  .sb-new-input { height: 24px; font-size: 16px; }
+  .sb-new-ok { height: 24px; padding: 0 8px; font-size: 13px; }
+  .sb-new-hint { font-size: 12px; }
+}
+
+/* ---------- 触屏模式 ---------- */
+/* 文件侧栏与它里面的工作区按钮整块撤掉：触屏只用浏览器里的一份主存档，不暴露文件概念 */
+body.touch-mode #sidebar { display: none; }
+/* 顶栏只剩七个元件槽：放不下时折到下一行，所有槽都露在外面，面板高度由脚本按行数算 */
+body.touch-mode #panelSlots {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  min-width: 0;
+  overflow: hidden;
+  scrollbar-width: none;
+}
+body.touch-mode #panelSlots::-webkit-scrollbar { display: none; }
+/* 教程与设置已挪到右侧栏顶部，顶栏这一格留空不再占宽度 */
+body.touch-mode #panelButtons { display: none; }
+/* 挪进右侧栏的两个按钮：按栏内宽度做成与工具格同尺寸的方块，选中时只提亮底板 */
+body.touch-mode #rightBarTools > .pbtn {
+  position: relative;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: var(--rb-fill);
+  border: 1px solid var(--rb-border);
+  border-radius: 6px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+body.touch-mode #rightBarTools > .pbtn.lit {
+  background: var(--btn-lit-fill);
+  border-color: var(--btn-lit-stroke);
+}
+/* 右侧栏里还没挂功能的空格子在触屏上只是白占高度，直接不显示，把空间留给真正能用的工具 */
+body.touch-mode #rightBarTools > .rb-tool:empty { display: none; }
+/* 触屏右栏只收格间缝与上内缩，格子本身仍按栏宽撑满，图标不变小 */
+body.touch-mode #rightBarTools { gap: 4px; padding: 4px 2px 2px; }
+
+/* 触屏动手教程：覆盖层气泡 + 会按下缩小的透明圆形；不设开场弹窗，进来就开始 */
+/* 覆盖层不接收触摸：气泡与圆圈只是示意，真正的点按仍然落在画布上 */
+.tt-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  pointer-events: none;
+}
+.tt-bubble {
+  position: absolute;
+  max-width: 240px;
+  padding: 9px 12px;
+  transform: translate(-50%, -100%);
+  background: #FFFFFF;
+  border: 1px solid #DDE5EC;
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(16, 24, 40, 0.12);
+  font-size: 13px;
+  line-height: 1.5;
+  color: #1F2933;
+}
+/* 跳过按钮是气泡里唯一接收触摸的东西：层本身不吃事件，只让这个小按钮可点 */
+.tt-bubble-text { display: block; }
+.tt-skip {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 4px 10px;
+  border: 1px solid #CBD5E1;
+  border-radius: 5px;
+  background: #FFFFFF;
+  color: #5A6B7B;
+  font-family: var(--ui-font);
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.tt-skip:active { background: #F1F5F9; }
+.tt-finger {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(47, 111, 235, 0.55);
+  border-radius: 50%;
+  background: rgba(47, 111, 235, 0.10);
+}
+/* 轻点：圆形先出现，随后很快缩小变深，再回弹变浅，像手指按下又抬起 */
+.tt-finger-tap { animation: ttTap 1.3s ease-out infinite; }
+/* 横划：圆形先出现并按下缩小，再带着按下的样子向右移动，最后淡出回到起点 */
+.tt-finger-swipe { animation: ttSwipe 1.8s ease-out infinite; }
+/* 长按：圆形先出现并很快缩小变深，然后一直保持按下，最后淡出 */
+.tt-finger-press { animation: ttPress 1.8s ease-out infinite; }
+@keyframes ttTap {
+  0%   { transform: translate(-50%, -50%) scale(1.00); background: rgba(47, 111, 235, 0.08); }
+  15%  { transform: translate(-50%, -50%) scale(1.00); background: rgba(47, 111, 235, 0.08); }
+  22%  { transform: translate(-50%, -50%) scale(0.70); background: rgba(47, 111, 235, 0.34); }
+  40%  { transform: translate(-50%, -50%) scale(0.70); background: rgba(47, 111, 235, 0.32); }
+  55%  { transform: translate(-50%, -50%) scale(0.98); background: rgba(47, 111, 235, 0.10); }
+  100% { transform: translate(-50%, -50%) scale(1.00); background: rgba(47, 111, 235, 0.08); }
+}
+@keyframes ttSwipe {
+  0%   { transform: translate(-50%, -50%) scale(1.00); background: rgba(47, 111, 235, 0.08); opacity: 1; }
+  12%  { transform: translate(-50%, -50%) scale(1.00); background: rgba(47, 111, 235, 0.08); opacity: 1; }
+  18%  { transform: translate(-50%, -50%) scale(0.70); background: rgba(47, 111, 235, 0.34); opacity: 1; }
+  28%  { transform: translate(-50%, -50%) scale(0.70); background: rgba(47, 111, 235, 0.32); opacity: 1; }
+  60%  { transform: translate(calc(-50% + 64px), -50%) scale(0.72); background: rgba(47, 111, 235, 0.30); opacity: 1; }
+  75%  { transform: translate(calc(-50% + 64px), -50%) scale(0.72); opacity: 0; }
+  100% { transform: translate(-50%, -50%) scale(1.00); opacity: 0; }
+}
+@keyframes ttPress {
+  0%   { transform: translate(-50%, -50%) scale(1.00); background: rgba(47, 111, 235, 0.08); opacity: 1; }
+  12%  { transform: translate(-50%, -50%) scale(1.00); background: rgba(47, 111, 235, 0.08); opacity: 1; }
+  18%  { transform: translate(-50%, -50%) scale(0.70); background: rgba(47, 111, 235, 0.36); opacity: 1; }
+  70%  { transform: translate(-50%, -50%) scale(0.70); background: rgba(47, 111, 235, 0.30); opacity: 1; }
+  85%  { transform: translate(-50%, -50%) scale(0.72); opacity: 0; }
+  100% { transform: translate(-50%, -50%) scale(1.00); opacity: 0; }
+}
+
+/* 根目录名：独占一行，比下面的条目重一档，底下一条淡淡的线把名字和列表分开 */
+/* 左内边距取 10：加上文件夹图标正好比下面第一级条目的图标左移一个缩进格，读起来它就是这些条目的上级 */
+/* 工作区名只是标题，不可点：给它默认光标，免得看起来像能换文件夹 */
+.sb-header {
+  display: flex;
+  align-items: center;
+  cursor: default;
+  padding: 2px 10px 8px;
+  margin-bottom: 6px;
+  font-weight: 700;
+  color: #1F2933;
+  border-bottom: 1px solid rgba(13, 71, 161, 0.16);
+}
+.sb-header:hover { background: transparent; }
+/* 标题行右端的一对小按钮：读入、写出，只管当前绑定的那个文件夹，所以贴着它的名字放 */
+.sb-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;   /* 把这一组推到标题行最右，名字仍靠左 */
+}
+/* 小号按钮：比标题轻一档的字重，边框与顶部条同色，按下只换底不缩放，免得在标题行里跳动 */
+.ws-mini {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 5px;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(13, 71, 161, 0.28);
+  border-radius: 5px;
+  color: #1F2933;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease-out;
+}
+.ws-mini:hover { background: #D8F3FF; }
+.ws-mini:active { background: #ADDCF5; }
+.ws-mini .ws-icon { width: 13px; height: 13px; }
+/* 一条条目：图标与文字横向排开，行高定死，整行都是可点区域 */
+.sb-row {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  white-space: nowrap;
+  color: #123B54;
+}
+.sb-row:hover { background: #F4F7FA; }
+.sb-row.is-folder { cursor: pointer; }
+/* 当前打开的那一条：本项目里白色代表选中，所以仍是一层白底，只是浓度压下来，比悬停明显一档又不过分扎眼 */
+.sb-row.is-selected { background: #EAF1F8; color: #1F2933; }
+/* 缩进导引条：一级一根，竖线拉满整行高，位置正对上一级箭头的中线 */
+.sb-guide {
+  position: relative;
+  flex: none;
+  width: 14px;
+  align-self: stretch;
+}
+.sb-guide::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(13, 71, 161, 0.18);
+}
+/* 行首的箭头位：文件夹放箭头，文件放一个等宽的空位，两种行的图标因此纵向对齐 */
+.sb-chev {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: #2F7CA8;
+}
+.sb-chev svg { transition: transform 0.12s ease-out; }
+.sb-chev.is-closed svg { transform: rotate(-90deg); }   /* 收起：朝下的箭头转成朝右 */
+/* 图标：文件夹实心、文件只描边，颜色一律走 currentColor，改配色只在这里改 */
+.sb-icon {
+  flex: none;
+  display: block;
+  width: 16px;
+  height: 16px;
+  margin: 0 6px 0 2px;
+}
+.sb-icon.folder { color: #5B6B7B; }
+.sb-icon.file { color: #4E86A8; }
+/* 名称：占满剩余宽度，太长的名字从右边省略，绝不把整行撑破 */
+.sb-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 未保存的圆点：夹在图标与名字之间，出现与消失都走一下宽度与浓淡的缓动 */
+/* 常态宽度收成 0、全透明：它一直占着位置，只是把宽度收到没有，名字才会随着它展开而平滑右移 */
+.sb-dot {
+  flex: none;
+  width: 0;
+  height: 6px;
+  margin-right: 0;
+  border-radius: 50%;
+  background: #1A1A1A;
+  opacity: 0;
+  transition: width 0.18s ease-out, margin-right 0.18s ease-out, opacity 0.18s ease-out;
+}
+.sb-dot.is-on {
+  width: 6px;
+  margin-right: 6px;   /* 亮起来时连这一道间距一起长出来，名字不会被圆点顶得忽近忽远 */
+  opacity: 1;
+}
+/* 正在写盘：圆点原地呼吸。写盘那一下可能要好几秒，光「亮着」看不出是在等，得会动才行
+   呼吸只改 transform 与 opacity，不占布局，名字不会被它推得忽左忽右 */
+.sb-dot.is-saving {
+  animation: sbDotBreathe 1.4s ease-in-out infinite;
+}
+@keyframes sbDotBreathe {
+  0%, 100% { transform: scale(0.72); opacity: 0.45; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
+/* touch-action 关掉浏览器自带手势，避免与滚轮缩放、中键拖拽冲突 */
+#gridCanvas {
+  display: block;
+  touch-action: none;
+  user-select: none;
+  /* 画布本身不可聚焦，加 tabindex 后可以主动抢键盘焦点；全屏画布不需要焦点框 */
+  outline: none;
+}
+/* 首页画布：整屏一张，铺满窗口；位图尺寸与 CSS 尺寸都由 home.js 按窗口和 devicePixelRatio 设定
+   与编辑器画布取同一套观感与约束：关掉浏览器自带手势、关掉文字选中、去掉焦点框 */
+#homeCanvas {
+  display: block;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+/* 元件层：盖在画布上方的 SVG，不做交互，指针事件全部透传给画布 */
+#elemLayer {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+/* 简介浮层：独立于 Canvas 的 DOM 层，靠 z-index 压在元件层之上，不会被网格上的元件盖住
+   这里只管定位与层级，字号、内边距、圆角、颜色都由 JS 从 CONFIG / COLOR 一次性注入 */
+#slotTip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  border: 1px solid;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+#slotTipName {
+  font-weight: 700;
+}
+/* 顶部元件面板与底部栏：都是固定在窗口上的界面框，位置与尺寸由脚本按视口算好后写成内联样式
+   配色、槽尺寸、间隔、圆角、动画时长全部走 CSS 变量，变量的值由脚本从 CONFIG / COLOR 注入一次
+   两者与外框同色，风格和网格视口边框一致；层级压在画布与元件层之上、弹窗（4）与简介浮层（5）之下 */
+#topPanel,
+#bottomBar {
+  position: fixed;
+  box-sizing: border-box;
+  z-index: 3;
+  background: var(--panel-fill);
+  border: 1px solid var(--border-color);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);   /* 极轻投影：把面板从画布上托起一层，不靠彩色底板 */
+  user-select: none;
+  -webkit-user-select: none;
+}
+#topPanel {
+  display: flex;
+  align-items: flex-start;
+  padding: var(--slot-pad);
+  overflow: hidden;
+}
+/* 左侧选项槽一排：不参与伸缩，窗口太窄时只把这一排裁掉，不会顶到右边的按钮上去 */
+#panelSlots {
+  display: flex;
+  gap: var(--slot-gap);
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+/* 右侧三个按钮：靠右对齐，与元件槽同尺寸、同间隔，永远不参与收缩 */
+#panelButtons {
+  display: flex;
+  gap: var(--slot-gap);
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+/* 一个槽：正方形、有描边与圆角；悬停与按下只改 transform，整槽连里面图标一起缩
+   收缩用固定时长的缓出曲线；底色与描边的变化走更短的一档，选中与提亮都不会拖泥带水 */
+#panelSlots > .pslot,
+#panelButtons > .pslot {
+  position: relative;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: var(--slot-side);
+  height: var(--slot-side);
+  padding: 0;
+  background: var(--slot-fill);
+  border: 1px solid var(--slot-border);
+  border-radius: var(--slot-radius);
+  transition:
+    transform var(--slot-anim) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.1s linear,
+    border-color 0.1s linear,
+    border-width 0.1s linear;
+  cursor: default;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#panelSlots > .pslot:hover,
+#panelSlots > .pslot.kb,
+#panelButtons > .pslot:hover,
+#panelButtons > .pslot.kb {
+  background: #F2F6FA;
+  border-color: #D7E0E9;
+}
+#panelSlots > .pslot:active,
+#panelButtons > .pslot:active {
+  background: #E8F1F8;
+}
+/* 选中的槽：底色与描边同时提亮、描边加粗；没有额外的框或光圈 */
+#panelSlots > .pslot.selected {
+  background: var(--slot-fill-sel);
+  border-color: var(--slot-border-sel);
+  border-width: var(--slot-border-sel-width);
+}
+/* 三个按钮打开时只提亮底板，图标保持原色 */
+#panelButtons > .pslot.lit {
+  background: var(--btn-lit-fill);
+  border-color: var(--btn-lit-stroke);
+  transition:
+    transform var(--slot-anim) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--lit-anim) linear,
+    border-color var(--lit-anim) linear;
+}
+/* 槽里的图标：绝对居中，这样选中时描边加粗不会把它推偏，悬停时又跟着整槽一起缩 */
+.pslotIcon {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+/* 底部栏：与顶部面板同底色同描边，高度只有它的一半，里面只放一行提示文字 */
+#bottomBar {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+/* 提示文字：单行、垂直居中、左对齐；左内缩与上方第一个元件槽相同，上下两栏的左边缘落在同一条线上
+   窗口太窄放不下整条时由脚本把它整条藏起来，不让它压到描边上 */
+#bottomBarHint {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: calc(var(--slot-pad) + 2px);
+  padding-right: calc(var(--slot-pad) + 2px);
+  font-family: var(--ui-font);
+  font-size: var(--hint-size);
+  color: var(--hint-color);
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+}
+/* 弹出面板的通用外观：设置弹窗与文件弹窗共用这一类，两者的底板、行布局、控件样式完全一致
+   这里只管定位与层级，字号、内边距、圆角、颜色由 JS 从 CONFIG / COLOR 一次性注入
+   显示时要接住鼠标，所以指针事件是开的；隐藏时 display 为 none，自然收不到任何事件 */
+.popup {
+  position: fixed;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  display: none;
+  border: 1px solid;
+  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.12);   /* 弹窗靠阴影与背景分层 */
+  opacity: 0;
+  pointer-events: auto;
+  z-index: 4;
+}
+/* 弹窗里的每一行：文字靠左、控件靠右，行高由 JS 从配置注入，以后放滑块也按同一行高对齐 */
+.popup .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+/* 开关：圆角滑轨加圆形滑块，开与关只差一个类，滑块位移和滑轨变色都交给 CSS 过渡 */
+/* 尺寸写死在这里而不是走配置：它只有这一处用，且必须和行高对得上，放配置区反而多一层跳转 */
+.popup .sw {
+  position: relative;
+  flex: none;                 /* 不被左边的文字挤扁 */
+  width: 34px;
+  height: 18px;
+  border-radius: 9px;
+  background: #B9CBD8;        /* 关闭态滑轨：灰蓝，明确区别于开启态 */
+  transition: background-color 0.16s ease-out;  /* 与槽反馈同为 0.16 秒的缓出，手感统一 */
+}
+.popup .sw .knob {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.16s ease-out;
+}
+.popup .sw.on {
+  background: #4A90C2;        /* 开启态滑轨：保留一点蓝，作为唯一的开关状态色 */
+}
+.popup .sw.on .knob {
+  transform: translateX(16px);  /* 滑轨宽 34 减滑块 14 再减左右各 2 的留边 */
+}
+/* 行首文字：禁止换行并禁止收缩，否则一行挤不下时会被压成一字一行 */
+.popup .lbl {
+  flex: none;
+  white-space: nowrap;
+}
+/* 专栏标题：上方一条细线把这一组控件与上面的内容隔开，字用深一档的蓝，只作分组用不参与交互 */
+.popup .sec {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(31, 41, 51, 0.10);
+  color: #1F2933;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* 速度滑块：轨道与滑块交给浏览器原生渲染，只用 accent-color 把它染成同一个蓝 */
+/* 宽度写死并禁止收缩，否则会被左边的文字挤变形，与开关同样对待 */
+/* 取 92 而不是更宽：设置弹窗里最长的一行是「缩放刷新速度」六个字，加上滑块与读数正好放得下，不换行也不溢出 */
+.popup input[type="range"] {
+  flex: none;
+  width: 92px;
+  accent-color: #C9D8E6;
+}
+/* 速度数值：做成小徽章，白底圆角、数字等宽居中，读数清楚又不像裸露的文本 */
+.popup .val {
+  flex: none;
+  box-sizing: border-box;
+  width: 58px;
+  margin-left: 8px;
+  padding: 3px 0;
+  text-align: center;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.72);
+  color: #5B6B7B;                /* 深一档的蓝：白底上比正文灰更清楚 */
+  font-variant-numeric: tabular-nums;  /* 等宽数字：拖动时数字跳动不会左右晃 */
+}
+/* 文件弹窗里的动作项：一行一个，整行都是可点区域 */
+/* 平时不着色也不描边，只在悬停时浮出一层淡蓝——弹窗本身很窄，再并排放三块白底会显得很吵 */
+.popup .btn {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #5B6B7B;             /* 深一档的蓝：与文件名同色，读起来是「可以点的」，又不必加底板 */
+  font-family: inherit;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s ease-out;
+}
+.popup .btn:hover { background: rgba(255, 255, 255, 0.66); }
+.popup .btn:active { background: rgba(255, 255, 255, 0.92); }
+/* 教程弹窗：点教程按钮后从屏幕正中弹出，比设置、文件两个弹窗大得多 */
+/* 居中用左右各 50% 再位移自身一半来实现，与窗口实际尺寸无关，所以尺寸改大改小都不用动这里 */
+.popup.modal {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  flex-direction: column;   /* 取消按钮在上、内容区在下，纵向排 */
+  z-index: 6;               /* 压在所有浮层之上：它是模态窗口，弹出来就在最前面 */
+}
+/* 关闭按钮：一个正方形的图标按钮，叉是 SVG 里两笔圆头描边，收笔的圆与画布上那几个图标一致 */
+/* 这里特意不给常态底色：本项目里白色是「选中」的信号，一个常驻白底的按钮会被读成当前选中项 */
+/* 只靠深一档的蓝表示「可点」，与文件弹窗里那几个动作项同一套读法 */
+.popup.modal .btn.icon {
+  align-self: flex-start;   /* 靠左上收住：不写这句会被横向拉伸，按钮就占满一整行 */
+  flex: none;
+  justify-content: center;  /* .popup .btn 默认把内容靠左排，图标要居中才不偏在左边 */
+  width: 26px;              /* 与设置弹窗的行高同档，刚好放得下 18 的图标再留一圈空白 */
+  height: 26px;
+  padding: 0;               /* 尺寸已经定死，内边距再撑就会把图标挤歪 */
+}
+.popup.modal .btn.icon svg {
+  pointer-events: none;     /* 让指针事件一律落在按钮本身上：按下时判定的是按钮，不是里面的路径 */
+}
+/* 内容区：占满取消按钮之外的全部高度；文字多了自己滚动，绝不把窗口撑高 */
+/* 底色与文字色由 JS 从 COLOR 注入，取的是「未选中」那一档的蓝，压暗窗口底板一级，读起来是凹进去的一块 */
+.popup.modal .doc {
+  box-sizing: border-box;
+  flex: 1;                  /* 吃掉剩余高度，窗口加高时它跟着长 */
+  min-height: 0;            /* 缺了它，弹性子项不会低于内容自身高度，滚动条就永远不出现 */
+  overflow-y: auto;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  line-height: 1.6;
+  user-select: text;        /* 教程是给人读的，允许选中复制 */
+  white-space: normal;      /* 正文按块级元素分层排布，版面由结构决定，不依赖源码里的换行与缩进 */
+}
+/* 确认弹窗：只有一句问话和两个按钮，比教程窗口矮得多，也不该有内容区那种凹下去的一块 */
+/* 层级排在教程窗口之上：它是「先回答才能继续」的窗口，弹出来就必须在最前面 */
+.popup.modal.confirm {
+  z-index: 7;
+}
+/* 问话：居中一行，下面留出与按钮行的间距；字号比弹窗正文略大，句子本身就是重点 */
+/* 它不像内容区那样自己滚动：问话固定一句，短到不会撑高窗口 */
+.popup.modal.confirm .msg {
+  flex: none;
+  margin: 2px 0 14px;
+  line-height: 1.5;
+  text-align: center;
+}
+/* 按钮行：靠右排，与系统弹窗的习惯一致（右边是那件会丢东西的事，左边是退路） */
+.popup.modal.confirm .acts {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+  /* 让按钮行自己定高，不继承弹窗行高；否则两个按钮会被拉成整行高 */
+  height: auto;
+}
+/* 确认窗口里的按钮：按各自文字的宽窄收住，不整行铺开 */
+.popup.modal.confirm .acts .btn {
+  justify-content: center;   /* .popup .btn 默认把内容靠左排，按钮里只有两个字，要居中才不偏 */
+  width: auto;
+  flex: none;
+  height: 28px;
+  padding: 0 16px;
+}
+/* 右边那个确认键：浅蓝底配深蓝字，与侧栏里的「选择文件夹」同一个读法，一眼能认出是主行动 */
+/* 本项目里白色代表选中，所以这里用蓝底而不是白底，免得被读成「当前选中的一项」 */
+.popup .btn.primary {
+  background: #1E88E5;
+  border-color: #1E88E5;
+  color: #FFFFFF;
+  font-weight: 700;
+}
+.popup .btn.primary:hover { background: #1976D2; border-color: #1976D2; }
+.popup .btn.primary:active { background: #1565C0; border-color: #1565C0; }
+/* 标签输入框：与确认弹窗同一套底板与按钮排布，只是中间换成一行可以打字的输入框 */
+/* 它排在确认弹窗之上：确认弹窗是流程自问自答，而这个是用户双击直接叫起来的，叫起来就该在最前面 */
+.popup.modal.labeledit {
+  z-index: 8;
+  max-width: 92vw;   /* 多行那一支的框比较宽，窄窗口时收住，不横向溢出屏幕 */
+}
+/* 提示那一行：不参与滚动，只占一行高，下面留出与输入框的间距 */
+.popup.modal.labeledit .msg {
+  flex: none;
+  margin: 2px 0 10px;
+  line-height: 1.5;
+}
+/* 输入框：整行铺开，白底略透明 */
+/* 不给它铺纯白底：本项目里白色代表「选中」，这里靠浅底加描边来表示「正在这里打字」 */
+.popup.modal.labeledit .edit {
+  box-sizing: border-box;
+  flex: none;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #C9D8E6;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.72);
+  font-family: inherit;
+  font-size: inherit;
+  outline: none;              /* 去掉浏览器默认的焦点圈，改由描边变深来表示焦点 */
+}
+.popup.modal.labeledit .edit:focus {
+  border-color: #1565C0;
+}
+/* 浮动文本的原地输入框：绝对定位铺在那块文字所在的屏幕上，尺寸与字号每帧由脚本按排版结果同步 */
+/* 文字透明：字形由画布按染色规则画在它下面，这里只负责收键盘、放光标、托住选中底色 */
+/* 不画边框，连虚线也不要：边框的四条边在这个尺度上会被读成压在字上或字下的横线，很难看 */
+/* 「正在这里编辑」这个意思改由画布画一块淡蓝底色来表示，见 texts.js 的 drawTextEditBox */
+#textField {
+  display: none;
+  position: fixed;
+  z-index: 5;                     /* 压在画布与面板之上，但要留在三个弹窗之下 */
+  margin: 0;
+  padding: 0;
+  border: none;
+  outline: none;                  /* 连浏览器默认的焦点圈也一并去掉，免得聚焦时又冒出一条线 */
+  background: transparent;
+  color: transparent;             /* 自己的字不画，交给画布画 */
+  caret-color: transparent;       /* 原生光标同样藏起来，改由脚本画，才能跟着逐行不同的字号落位 */
+  font-family: inherit;
+  white-space: pre;               /* 与画布一致：不自动折行，一行就是一行 */
+  overflow: hidden;               /* 高度已按整块文字算足，不出现滚动条 */
+  resize: none;
+}
+/* 选中底色：文字是透明的，但选中块照常画出来，正好露出一段高亮 */
+#textField::selection {
+  background: rgba(41, 182, 246, 0.35);
+}
+/* 按钮行：与确认弹窗同一套排布，靠右、各按文字宽窄收住 */
+.popup.modal.labeledit .acts {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+  height: auto;
+}
+.popup.modal.labeledit .acts .btn {
+  justify-content: center;
+  width: auto;
+  flex: none;
+  height: 28px;
+  padding: 0 16px;
+}
+/* 调试面板：默认隐藏，用 debugPanel.show() 唤出；浮在网格之上，方便随时调参 */
+/* 钉在左下角而不是左上角：左上角是元件选择面板的位置，钉在那里会把选项槽全挡住 */
+#debugPanel {
+  display: none;
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #90CAF9;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #111111;
+  z-index: 10;
+  user-select: none;
+}
+#debugPanel .grp {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#debugPanel .grp + .grp {
+  margin-top: 6px;
+}
+#debugPanel .sw {
+  width: 16px;
+  height: 16px;
+  border: 1px solid #1565C0;
+  border-radius: 3px;
+}
+#debugPanel label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: #444444;
+}
+#debugPanel input[type="range"] {
+  width: 84px;
+}
+/* 色值读数：用页面同族的 MiSans 并打开等宽数字特性，位数变化时数字不会左右晃 */
+#debugPanel .code {
+  font-variant-numeric: tabular-nums;
+  color: #444444;
+}
+/* 性能读数：数值开等宽数字并定一个最小宽度，位数变化时它右边的标签不会跟着左右晃 */
+#debugPanel .perfRow .val {
+  min-width: 44px;
+  font-variant-numeric: tabular-nums;
+  color: #1F2933;
+}
+/* 读数区与下面的取色滑块之间画一条分隔线，一眼能看出上面那块是只读的监测区 */
+#debugPanel .perfRow {
+  padding-bottom: 6px;
+  border-bottom: 1px solid #CFE3F2;
+}
+/* 堆叠设置框：叠在网格正中，位置与缩放都由脚本每帧按相机写入，这里只定版面
+   高度、圆角、底板色同样由脚本从 CONFIG / COLOR 注入，与另外几个弹窗是同一套 */
+.popup.stackpanel {
+  transform-origin: 0 0;   /* 缩放绕左上角算，脚本给出的屏幕坐标就是它的落点 */
+  white-space: nowrap;     /* 行内都是短标签，一律单行 */
+  user-select: none;       /* 框里的字只是标签，拖框时不该顺手被选中 */
+  cursor: grab;            /* 整块都能抓起来拖，指针给个抓手 */
+}
+/* 拖动中换成抓紧的手势，松手后回到可抓状态 */
+.popup.stackpanel.dragging {
+  cursor: grabbing;
+}
+/* 标题：贴在框顶、居中，下面一条细线把它与设置行分开 */
+.popup.stackpanel .ttl {
+  padding-bottom: 7px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid rgba(41, 182, 246, 0.45);
+  color: #1F2933;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+/* 数字与两个步进键抱成一组，靠右收住，与左边标签分列两端 */
+.popup.stackpanel .numgroup {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+}
+/* 数字输入：白底淡蓝描边的小格，宿主的行高由脚本注入，这里只定宽度与文字对齐 */
+.popup.stackpanel .st-input {
+  box-sizing: border-box;
+  width: 46px;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid #C9D8E6;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.72);
+  color: #5B6B7B;
+  font-family: inherit;
+  font-size: inherit;
+  text-align: center;
+  outline: none;
+  user-select: text;   /* 输入框例外：里面的数字要能选中改动 */
+  cursor: text;
+}
+.popup.stackpanel .st-input:focus {
+  border-color: #1565C0;   /* 焦点用更深的描边表示，与标签输入框同一套读法 */
+}
+/* 浏览器自带的上下箭头会与我们这两个步进键重复，两个都藏掉 */
+.popup.stackpanel .st-input::-webkit-outer-spin-button,
+.popup.stackpanel .st-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.popup.stackpanel .st-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+/* 步进键：与元件槽同一套圆角与配色，点一下加一或减一 */
+.popup.stackpanel .st-step {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #C9D8E6;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.55);
+  color: #1F2933;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.popup.stackpanel .st-step:hover { background: rgba(255, 255, 255, 0.85); }
+.popup.stackpanel .st-step:active { background: rgba(255, 255, 255, 0.98); }
+/* 底部两个按键：各按自己文字的宽窄收住，右对齐，取消在左、确认在右 */
+.popup.stackpanel .acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.popup.stackpanel .acts .btn {
+  justify-content: center;
+  width: auto;
+  flex: none;
+  height: 28px;
+  padding: 0 16px;
+}
+
+/* 查找设置框：两行小控件，贴在网格视口右上角；宽度与内边距由脚本从配置注入 */
+#searchPanel {
+  display: none;
+  position: fixed;
+  box-sizing: border-box;
+  border: 1px solid;
+  opacity: 0;
+  pointer-events: auto;
+  z-index: 4;               /* 与其它弹窗同一档：压在画布与右侧工具栏之上 */
+  user-select: none;
+}
+/* 每一行：左边的控件靠左、右边的靠右，两行高度一致，框身因此很矮 */
+#searchPanel .srow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+}
+/* 准确/模糊：一个可点的圆角小条，文字就是当前方式 */
+#searchPanel .smode {
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid #C9D8E6;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.55);
+  color: #1F2933;
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#searchPanel .smode:hover { background: rgba(255, 255, 255, 0.85); }
+#searchPanel .smode:active { background: rgba(255, 255, 255, 0.98); }
+/* 放大镜按钮：方形圆角小键，按下与悬停只改底色，不做缩放，免得整框跟着动 */
+#searchPanel .sgo {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #C9D8E6;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+}
+#searchPanel .sgo:hover { background: rgba(255, 255, 255, 0.9); }
+#searchPanel .sgo:active { background: rgba(255, 255, 255, 1); }
+/* 变灰：没选中元件时按钮不可用，只降透明度，不换配色，一眼看得出是同一颗按钮暂时不能按 */
+#searchPanel .sgo.off {
+  opacity: 0.38;
+  cursor: default;
+}
+#searchPanel .sgo.off:hover { background: rgba(255, 255, 255, 0.55); }
+#searchPanel .sgo svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+  pointer-events: none;    /* 点在图标上也等于点在按钮上 */
+}
+/* 页码行：左边「1/12」，右边两个箭头 */
+#searchPanel .spage {
+  color: #1F2933;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+#searchPanel .snav {
+  display: flex;
+  gap: 4px;
+}
+#searchPanel .spg {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #C9D8E6;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.55);
+  color: #1F2933;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+#searchPanel .spg:hover { background: rgba(255, 255, 255, 0.88); }
+#searchPanel .spg:active { background: rgba(255, 255, 255, 1); }
+#searchPanel .spg.off {
+  opacity: 0.38;
+  cursor: default;
+}
+/* 按钮变灰时的解释：一行小字浮在按钮左下方，不挡页码 */
+#searchTip {
+  display: none;
+  position: fixed;
+  z-index: 5;
+  padding: 4px 8px;
+  border: 1px solid #DDE5EC;
+  border-radius: 6px;
+  background: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(16, 24, 40, 0.10);
+  color: #1F2933;
+  font-size: 12px;
+  line-height: 17px;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+/* 未打开任何文件时的空白：同样贴着网格视口，白底，中间一行小字 */
+#emptyView {
+  display: none;              /* 默认收起；没有打开文件时由脚本摆出来 */
+  position: fixed;
+  z-index: 3;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #C9D8E6;
+  background: #E8F1F8;         /* 取网格底色再浅一档，空白与电路的底色是同一套色系 */
+  color: #5B6B7B;
+  font-size: 13px;
+  user-select: none;
+}
+/* 文本编辑器：双击 .txt / .md 时占据网格视口的位置，直接把网格盖住，四周的面板与竖栏照常留着 */
+#textEditor {
+  display: none;              /* 默认收起；打开时由脚本改成 block，并摆到网格视口的大小 */
+  position: fixed;
+  z-index: 3;                 /* 压在画布之上，但仍低于顶部面板与各种弹窗 */
+  box-sizing: border-box;
+  border: 1px solid #C9D8E6;
+  background: #E8F1F8;         /* 编辑器底色与空白状态一致，切换时整块网格区颜色不跳 */
+  overflow: hidden;
+}
+#textEditor .te-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  background: #FFFFFF;
+  overflow: hidden;
+}
+#textEditor .te-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 54px;              /* 正好填满原顶部面板那条带子，正文区上沿与网格顶边对齐 */
+  padding: 0 10px 0 14px;
+  box-sizing: border-box;
+  background: #F7F9FB;
+}
+#textEditor .te-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 700;
+  color: #1F2933;
+}
+#textEditor .te-state {
+  flex: none;
+  font-size: 12px;
+  color: #5B6B7B;
+  opacity: 0.85;
+}
+/* 标题栏两个按钮：与项目其它按钮同一套配色、圆角与按下反馈 */
+#textEditor .te-head .btn {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid #C9D8E6;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.50);
+  color: #1F2933;
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 0.16s ease-out;
+}
+#textEditor .te-head .btn:hover { background: #F2F6FA; }
+#textEditor .te-head .btn:active { background: #E8F1F8; }
+/* 正文区：白底等宽字体，占满网格剩余的上下空间，只允许上下滚动 */
+#textEditor textarea {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 14px 18px;
+  border: none;
+  outline: none;
+  resize: none;
+  background: #E8F1F8;         /* 正文区也用这档浅蓝 */
+  color: #1F2933;
+  font-family: "SFMono-Regular", Menlo, Consolas, "PingFang SC", monospace;
+  font-size: 14px;
+  line-height: 1.7;
+  tab-size: 4;
+}
+/* 预览层默认收起；进入预览时藏起输入框、露出这一层，两者占同一块位置，切换时页面不跳 */
+#textEditor .te-preview { display: none; }
+#textEditor.previewing textarea { display: none; }
+#textEditor.previewing .te-preview { display: block; }
+/* Markdown 阅读排版：正文字号按「显示给人看」来定，标题成倍放大，远看也清楚 */
+#textEditor .te-preview {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 32px 48px 72px;
+  background: #FFFFFF;
+  color: #1F2933;
+  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  font-size: 20px;
+  line-height: 1.75;
+  overflow-wrap: break-word;
+}
+#textEditor .te-preview > *:first-child { margin-top: 0; }
+#textEditor .te-preview p { margin: 0.75em 0; }
+#textEditor .te-preview h1,
+#textEditor .te-preview h2,
+#textEditor .te-preview h3,
+#textEditor .te-preview h4,
+#textEditor .te-preview h5,
+#textEditor .te-preview h6 {
+  margin: 1.05em 0 0.45em;
+  line-height: 1.25;
+  font-weight: 700;
+  color: #16202A;
+}
+#textEditor .te-preview h1 { font-size: 3.4em; letter-spacing: -0.01em; }  /* 20px 正文下约 68px，用来远距离展示 */
+#textEditor .te-preview h2 { font-size: 2.5em; }   /* 约 50px */
+#textEditor .te-preview h3 { font-size: 1.9em; }   /* 约 38px */
+#textEditor .te-preview h4 { font-size: 1.5em; }   /* 约 30px */
+#textEditor .te-preview h5 { font-size: 1.25em; }
+#textEditor .te-preview h6 { font-size: 1.1em; color: #5B6B7B; }
+#textEditor .te-preview ul,
+#textEditor .te-preview ol { margin: 0.6em 0; padding-left: 1.8em; }
+#textEditor .te-preview li { margin: 0.28em 0; }
+#textEditor .te-preview blockquote {
+  margin: 0.9em 0;
+  padding: 0.1em 0 0.1em 1em;
+  border-left: 4px solid #C9D8E6;
+  color: #5B6B7B;
+}
+#textEditor .te-preview hr { margin: 1.4em 0; border: none; border-top: 1px solid #DCE6EF; }
+#textEditor .te-preview code {
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  background: #F2F6FA;
+  font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.88em;
+}
+#textEditor .te-preview pre {
+  margin: 0.9em 0;
+  padding: 14px 18px;
+  border: 1px solid #E3EBF3;
+  border-radius: 10px;
+  background: #F7F9FB;
+  overflow-x: auto;
+}
+#textEditor .te-preview pre code { padding: 0; background: none; font-size: 0.82em; line-height: 1.6; }
+#textEditor .te-preview a { color: #2F7FD1; text-decoration: underline; }
+#textEditor .te-preview del { color: #7B8A99; }
+
+/* ========== 工作区按钮条 ========== */
+
+/* 顶部两个按钮：一行两列，图标在上、短名称在下；与列表之间有一道淡线分开
+   对当前文件夹的「读入 / 写出」不在这里，而是挂在列表标题行的右端，见 .sb-header-actions */
+#workspaceBar {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 8px 8px 7px;
+  border-bottom: 1px solid rgba(13, 71, 161, 0.16);
+}
+/* 一个按钮：浅底深蓝字，边框看得见；悬停缩到 0.93、按下 0.86，与顶部面板的槽同一套节奏 */
+.ws-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 5px 0 4px;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(13, 71, 161, 0.28);
+  border-radius: 6px;
+  color: #1F2933;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.16s ease-out, transform 0.16s ease-out;
+}
+.ws-btn:hover { background: #D8F3FF; transform: scale(0.93); }
+.ws-btn:active { background: #ADDCF5; transform: scale(0.86); }
+.ws-icon { width: 18px; height: 18px; }
+
+/* ========== 同步删除确认弹窗 ========== */
+
+/* 整层压在画布与竖栏之上，只在需要确认时露出 */
+.sync-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(13, 71, 161, 0.16);
+}
+/* 白板：与其它弹窗同一族浅蓝底、深蓝描边 */
+.sync-card {
+  box-sizing: border-box;
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  padding: 16px;
+  background: #EAF8FF;
+  border: 1px solid #D7E0E9;
+  border-radius: 8px;
+  box-shadow: 0 6px 22px rgba(13, 71, 161, 0.22);
+}
+.sync-title { color: #1F2933; font-size: 15px; font-weight: 700; }
+.sync-sub { margin-top: 6px; color: #2C4A63; font-size: 12px; line-height: 1.5; }
+/* 清单最多八行左右，再多就在框里滚动 */
+.sync-list { margin-top: 10px; max-height: 220px; overflow-y: auto; }
+.sync-row { display: flex; align-items: center; gap: 6px; padding: 3px 4px; color: #1F2933; font-size: 12px; }
+.sync-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sync-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.sync-btn { padding: 6px 12px; font-size: 12px; border: 1px solid; border-radius: 6px; cursor: pointer; font-family: inherit; }
+.sync-btn.is-cancel { background: #FFFFFF; color: #1F2933; border-color: #90CAF9; }
+.sync-btn.is-delete { background: #FFEBEE; color: #C62828; border-color: #EF9A9A; }
+.sync-btn.is-delete-all { background: #C62828; color: #FFFFFF; border-color: #8E0000; font-weight: 700; }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- sitemap.xml：列出允许收录的页面，帮助搜索引擎发现首页与编辑器 -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://laser.shayuyue.com/</loc>
+    <lastmod>2026-12-05</lastmod>
+  </url>
+  <url>
+    <loc>https://laser.shayuyue.com/editor</loc>
+    <lastmod>2026-12-05</lastmod>
+  </url>
+</urlset>

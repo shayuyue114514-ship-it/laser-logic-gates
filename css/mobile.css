@@ -1,0 +1,13 @@
+/* mobile.css：移动版页面独有的收口，桌面版不加载这一份。
+   触屏布局的主体规则仍在 style.css 的 touch-mode 段里，这一份只补页面级的少量差异。 */
+
+/* 移动版固定没有文件侧栏：脚本接管前也别让它闪一下 */
+#sidebar { display: none; }
+
+/* 顶栏的槽横向滚动时不露出滚动条，免得槽下面多出一条灰线 */
+#panelSlots {
+  scrollbar-width: none;
+}
+#panelSlots::-webkit-scrollbar {
+  display: none;
+}
