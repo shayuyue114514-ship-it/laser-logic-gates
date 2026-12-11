@@ -436,7 +436,7 @@ function hintText() {
   if (S.marqueeActive) return "松开完成框选";
   if (S.moveDragging) return "松手仍是悬空；点空白处才落地";
   // 正在原地编辑浮动文本：说清有哪两条收尾的路；回车在这里是换行，所以确定要专门点明
-  if (S.textEditing) return "直接输入；Esc 取消；Cmd/Ctrl+回车 完成";
+  if (S.textEditing) return "直接输入；Esc 取消；" + MOD_KEY + "+回车 完成";
   // 触屏：单指只管点按、轻划与长按，视角操作一律交给双指，提示也照这套说法
   if (state.pointerIsTouch) {
     if (hasSelectedElement()) return "轻划元件改朝向；长按删除；双指移动/缩放";

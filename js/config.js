@@ -3,9 +3,16 @@
 
 /* ========== 常量配置 ========== */
 
+/* ========== 平台判定 ========== */
+
+// Mac 与其它平台的主修饰键写法不同：Mac 用 ⌘，Windows / Linux 用 Ctrl
+// 只影响提示文字；快捷键本身两边都认，判定见 input.js 的 cmdKeyHeld
+const IS_MAC = /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
+const MOD_KEY = IS_MAC ? "⌘" : "Ctrl";
+
 const CONFIG = {
   touchMode: window.__MOBILE_PAGE__ === true || (window.__FORCE_DESKTOP__ !== true && window.matchMedia("(pointer: coarse)").matches), // boolean：移动版页面强制触屏；桌面版遇手指也切触屏布局，?desktop=1 可强制桌面布局
-  appVersion: "1.0.1.003",    // 应用版本号：唯一一处定义，首页副标题、离线缓存与发布包都以它为准；对外发布时更新
+  appVersion: "1.0.1.004",    // 应用版本号：唯一一处定义，首页副标题、离线缓存与发布包都以它为准；对外发布时更新
   gridUnit: 1,            // 网格基本单位：1 个世界单位 = 1 格，也是永远显示的最小格子
   gridLineRatio: 0.03,    // 网格线宽 = 格宽 × 这个比例 + gridLineBase，上限 1 CSS px
   gridLineBase: 0.22,     // 上式里的固定加数（CSS px）：线细到 0.25 px 上下就看不见了，靠它兜住，缩到多小也画得出来
@@ -24,7 +31,7 @@ const CONFIG = {
   // 下标与格子序号一一对应，第一个是状态槽，第二个是逐微帧推进的「前进一步」，第三个是临时抹掉画面上所有激光，第四个是堆叠
   // 第 6~10 格是只能靠键盘完成的历史与变换动作，名称里带键位，悬停时兼作快捷键说明
   rightToolNames: ["运行开关", "前进一步", "清除激光", "堆叠", "查找",
-    "撤销（Cmd/Ctrl+Z）", "重做（Cmd/Ctrl+Shift+Z）", "复制选区（Cmd/Ctrl+C）", "左右镜像（H）", "上下镜像（V）"],
+    "撤销（" + MOD_KEY + "+Z）", "重做（" + MOD_KEY + "+Shift+Z）", "复制选区（" + MOD_KEY + "+C）", "左右镜像（H）", "上下镜像（V）"],
   rightBarTipDelay: 0.5,  // 指针停在工具栏某一格上多久才弹出名称（秒）：扫过一整列时不会一路闪出小窗
   sidebarTipDelay: 0.8,   // 指针停在列表某一条上多久才显示全名小窗（秒）：扫过一排时不会闪出一堆小窗
   sidebarSubmenuDelay: 0.16, // 指针离开菜单后隔多久才收起右侧那一列文件类型（秒）：留出斜着挪进子列表的时间，不然会闪一下
